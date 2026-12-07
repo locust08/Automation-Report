@@ -1,3 +1,4 @@
+import { readAiSecrets } from "../ai-secrets";
 import {
   DEFAULT_CAMPAIGN_STATUS,
   DEFAULT_NETWORK,
@@ -127,7 +128,7 @@ export async function startMediaPlanGeneration(form: MediaPlanFormData): Promise
     throw new MediaPlanInputError(validation.issues);
   }
 
-  const config = resolveMediaPlanOpenAIConfig();
+  const config = await resolveMediaPlanOpenAIConfig();
   console.info("[media-plan:generate] openai_request_started", {
     promptId: config.promptId,
     model: config.model,
@@ -192,7 +193,7 @@ export async function retrieveMediaPlanGeneration(
     throw new MediaPlanInputError([{ path: "responseId", message: "OpenAI response ID is required." }]);
   }
 
-  const config = resolveMediaPlanOpenAIReadConfig();
+  const config = await resolveMediaPlanOpenAIReadConfig();
   console.info("[media-plan:generate] openai_response_retrieve_started", {
     responseId: trimmedResponseId,
   });
@@ -372,12 +373,12 @@ function normalizeOpenAIResponse(
   };
 }
 
-function resolveMediaPlanOpenAIConfig(): {
+async function resolveMediaPlanOpenAIConfig(): Promise<{
   apiKey: string;
   model: string;
   promptId: string;
-} {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+}> {
+  const apiKey = (await readAiSecrets()).OPENAI_API_KEY?.trim();
   const model = process.env.OPENAI_MEDIA_PLAN_MODEL?.trim();
   const promptId = process.env.OPENAI_MEDIA_PLAN_PROMPT_ID?.trim();
 
@@ -394,11 +395,11 @@ function resolveMediaPlanOpenAIConfig(): {
   return { apiKey, model, promptId };
 }
 
-function resolveMediaPlanOpenAIReadConfig(): {
+async function resolveMediaPlanOpenAIReadConfig(): Promise<{
   apiKey: string;
   model: string | null;
-} {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+}> {
+  const apiKey = (await readAiSecrets()).OPENAI_API_KEY?.trim();
   const model = process.env.OPENAI_MEDIA_PLAN_MODEL?.trim() || null;
 
   if (!apiKey) {
