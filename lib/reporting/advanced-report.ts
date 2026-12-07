@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { readAiSecrets } from "../ai-secrets";
 import {
   AdvancedCustomerTerm,
   AdvancedDecisionRow,
@@ -227,7 +228,7 @@ export async function generateAdvancedReport(input: AdvancedGenerationInput): Pr
   const accountPlatform = inferAccountPlatform(accountId);
   const warnings: string[] = [];
   const sectionStatuses = createDefaultSectionStatuses();
-  const aiKeyStatus = resolveAdvancedAiKeyStatus();
+  const aiKeyStatus = await resolveAdvancedAiKeyStatus();
 
   console.info(
     `[advanced-report] generation started report_type=advanced account_id=${accountId || "missing"} period=${dateRange.startDate}_${dateRange.endDate} platform=${accountPlatform} ai_status=${aiKeyStatus}`
@@ -670,7 +671,7 @@ async function buildMetaCreativeAnalysisSection(input: {
     let aiStatus: AdvancedCreativeAiStatus = "skipped";
     let analysis = buildMetricMetaCreativeAnalysis(row);
 
-    if (row.mediaType === "image" && canUseOpenAiMetaImageAnalysis(row) && process.env.OPENAI_API_KEY?.trim()) {
+    if (row.mediaType === "image" && canUseOpenAiMetaImageAnalysis(row) && (await readAiSecrets()).OPENAI_API_KEY?.trim()) {
       const result = await resolveCachedMetaCreativeAnalysis({
         accountId: input.accountId,
         dateRange: input.dateRange,
@@ -794,7 +795,7 @@ async function buildGoogleVisualCreativeSection(input: {
     let analysisSource: AdvancedGoogleVisualCreativeRow["analysisSource"] = "metric_fallback";
     let aiStatus: AdvancedCreativeAiStatus = "skipped";
     let reasons = buildMetricCreativeReasons(row);
-    if (canUseOpenAiImageAnalysis(row) && process.env.OPENAI_API_KEY?.trim()) {
+    if (canUseOpenAiImageAnalysis(row) && (await readAiSecrets()).OPENAI_API_KEY?.trim()) {
       const result = await resolveCachedGoogleCreativeReasons({
         accountId: input.accountId,
         dateRange: input.dateRange,
@@ -1083,7 +1084,7 @@ async function generateMetaImageCreativeAnalysis(
   row: MetaCreativePerformanceRow,
   fallback: MetaCreativeAnalysis
 ): Promise<MetaCreativeAnalysis> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const apiKey = (await readAiSecrets()).OPENAI_API_KEY?.trim();
   if (!apiKey || !canUseOpenAiMetaImageAnalysis(row)) {
     return fallback;
   }
@@ -1251,7 +1252,7 @@ async function generateMetaVideoCreativeAnalysis(
 async function generateGoogleVisualCreativeReasons(
   row: GoogleImageCreativePerformanceRow
 ): Promise<string[]> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const apiKey = (await readAiSecrets()).OPENAI_API_KEY?.trim();
   if (!apiKey || !canUseOpenAiImageAnalysis(row)) {
     return buildMetricCreativeReasons(row);
   }
@@ -1849,11 +1850,11 @@ function logAdvancedAiError(scope: string, accountId: string, creativeId: string
   );
 }
 
-function resolveAdvancedAiKeyStatus(): string {
+async function resolveAdvancedAiKeyStatus(): Promise<string> {
   const statuses = [
-    process.env.OPENAI_API_KEY?.trim() ? "openai_configured" : "openai_missing",
+    (await readAiSecrets()).OPENAI_API_KEY?.trim() ? "openai_configured" : "openai_missing",
     process.env.OPENROUTER_API_KEY?.trim() ? "openrouter_configured" : "openrouter_missing",
-    getDataForSeoCredentials() ? "dataforseo_configured" : "dataforseo_missing",
+    (await getDataForSeoCredentials()) ? "dataforseo_configured" : "dataforseo_missing",
   ];
   return statuses.join(",");
 }
@@ -2133,7 +2134,7 @@ async function discoverMarket(input: {
   warnings: string[];
   feedback?: MarketDiscoveryFeedback;
 }): Promise<MarketDiscovery> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const apiKey = (await readAiSecrets()).OPENAI_API_KEY?.trim();
   if (!apiKey) {
     input.warnings.push("OpenAI API key is missing. Using account-name based keyword discovery fallback.");
     return buildFallbackDiscovery(input.companyName);
@@ -2406,7 +2407,7 @@ async function fetchKeywordVolumes(
   dateRange: DateRangeConfig,
   warnings: string[]
 ): Promise<DataForSeoKeywordResult[]> {
-  const credentials = getDataForSeoCredentials();
+  const credentials = await getDataForSeoCredentials();
   if (!credentials) {
     warnings.push("DataForSEO credentials are missing. Keyword volume sections will show empty states.");
     return [];
@@ -2492,7 +2493,7 @@ async function fetchPeopleAlsoAskTerms(
   country: AdvancedReportCountry,
   warnings: string[]
 ): Promise<string[]> {
-  const credentials = getDataForSeoCredentials();
+  const credentials = await getDataForSeoCredentials();
   if (!credentials || keywords.length === 0) {
     return [];
   }
@@ -3355,13 +3356,14 @@ function buildAdvancedDiagnostics(input: {
   };
 }
 
-function getDataForSeoCredentials(): { login: string; password: string } | null {
+async function getDataForSeoCredentials(): Promise<{ login: string; password: string } | null> {
+  const secrets = await readAiSecrets();
   const login =
-    process.env.DATAFORSEO_LOGIN?.trim() ||
-    process.env.DATAFORSEO_USER?.trim() ||
-    process.env.DATAFORSEO_USERNAME?.trim();
+    secrets.DATAFORSEO_LOGIN?.trim() ||
+    secrets.DATAFORSEO_USER?.trim() ||
+    secrets.DATAFORSEO_USERNAME?.trim();
   const password =
-    process.env.DATAFORSEO_PASSWORD?.trim() || process.env.DATAFORSEO_API_PASSWORD?.trim();
+    secrets.DATAFORSEO_PASSWORD?.trim() || secrets.DATAFORSEO_API_PASSWORD?.trim();
   return login && password ? { login, password } : null;
 }
 
