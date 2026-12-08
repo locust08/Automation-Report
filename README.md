@@ -95,6 +95,7 @@ Credentials are expected from environment variables (Doppler injects these at ru
   - Comma format example: `6972528848:Soka International School,1234567890:Another Company`
   - Example for this account: `{"283341217383189":"<Registered Company Name>"}`
 - `ADVANCED_REPORT_ENABLED` (optional; set `false` to disable only scheduled Advanced Report automation)
+- `ADVANCED_REPORT_AI_TIMEOUT_MS` (optional per-call AI time limit; unset means no limit). Report generation as a whole is still bounded by the 300-second server limit.
 - `AI_DOPPLER_TOKEN` (optional read-only Doppler service token; when set, Advanced Report and Media Plan read `OPENAI_API_KEY` and `DATAFORSEO_*` from Doppler, cached 5 minutes, with the environment values as fallback). `AI_DOPPLER_PROJECT` and `AI_DOPPLER_CONFIG` default to `ai-backend` and `dev`. Keep it separate from `DOPPLER_TOKEN`, which TikTok authorization uses.
 - `OPENAI_API_KEY`, `ADVANCED_REPORT_OPENAI_MODEL`, `ADVANCED_REPORT_CREATIVE_OPENAI_MODEL` (Advanced Report AI discovery/creative analysis)
 - `OPENAI_MEDIA_PLAN_MODEL`, `OPENAI_MEDIA_PLAN_PROMPT_ID`, `OPENAI_MEDIA_PLAN_TIMEOUT_MS` (Media Plan generation; timeout is optional and defaults to `120000`)

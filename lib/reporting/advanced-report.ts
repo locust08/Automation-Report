@@ -63,7 +63,6 @@ import type {
 const ADVANCED_REPORT_SCHEMA_VERSION = 8;
 const OPENAI_RESPONSES_ENDPOINT = "https://api.openai.com/v1/responses";
 const OPENROUTER_CHAT_COMPLETIONS_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
-const ADVANCED_REPORT_AI_TIMEOUT_MS = 1000 * 8;
 const DATAFORSEO_BASE_URL = "https://api.dataforseo.com";
 const DEFAULT_CONTENT_DATABASE_ID = "d82e7aec250645e2bbe7f37fa92feb03";
 const CREATIVE_THEME_STOP_WORDS = new Set([
@@ -2342,9 +2341,15 @@ async function discoverMarket(input: {
   };
 }
 
+// AI calls have no time limit unless ADVANCED_REPORT_AI_TIMEOUT_MS is set.
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const timeoutMs = Number(process.env.ADVANCED_REPORT_AI_TIMEOUT_MS);
+  if (!(Number.isFinite(timeoutMs) && timeoutMs > 0)) {
+    return fetch(url, init);
+  }
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), getAdvancedAiTimeoutMs());
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...init,
@@ -2352,17 +2357,12 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
     });
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error(`AI request timed out after ${getAdvancedAiTimeoutMs()}ms.`);
+      throw new Error(`AI request timed out after ${timeoutMs}ms.`);
     }
     throw error;
   } finally {
     clearTimeout(timeout);
   }
-}
-
-function getAdvancedAiTimeoutMs(): number {
-  const configured = Number(process.env.ADVANCED_REPORT_AI_TIMEOUT_MS);
-  return Number.isFinite(configured) && configured > 0 ? configured : ADVANCED_REPORT_AI_TIMEOUT_MS;
 }
 
 function extractOpenAIOutputText(response: { output?: Array<Record<string, unknown>>; output_text?: string }): string | null {

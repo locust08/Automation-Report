@@ -7,11 +7,14 @@ import {
   getAdvancedReportCountry,
   refreshAdvancedReportVolatileMedia,
 } from "@/lib/reporting/advanced-report";
+import type { AdvancedReportPayload } from "@/lib/reporting/advanced-types";
 import { buildDateRange } from "@/lib/reporting/date";
 
 export const dynamic = "force-dynamic";
+// POST waits for generation to finish: work left running after the response is not guaranteed to complete.
+export const maxDuration = 300;
 
-const inFlightAdvancedReports = new Map<string, Promise<void>>();
+const inFlightAdvancedReports = new Map<string, Promise<AdvancedReportPayload>>();
 const failedAdvancedReports = new Map<string, { message: string; failedAt: string }>();
 
 export async function GET(request: Request): Promise<NextResponse> {
@@ -117,6 +120,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     generationPromise = generateAdvancedReport(input)
       .then(async (payload) => {
         await writeAdvancedReportCache(cacheKey, payload);
+        return payload;
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : "Advanced report generation failed.";
@@ -127,6 +131,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           message,
           failedAt: new Date().toISOString(),
         });
+        throw error;
       })
       .finally(() => {
         inFlightAdvancedReports.delete(cacheKey);
@@ -134,7 +139,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     inFlightAdvancedReports.set(cacheKey, generationPromise);
   }
 
-  return NextResponse.json({ status: "generating", cacheKey });
+  try {
+    const payload = await generationPromise;
+    return NextResponse.json({ status: "ready", cacheKey, payload });
+  } catch {
+    const message = failedAdvancedReports.get(cacheKey)?.message ?? "Advanced report generation failed.";
+    return NextResponse.json({ status: "error", cacheKey, message }, { status: 500 });
+  }
 }
 
 function parseAdvancedReportRequest(
