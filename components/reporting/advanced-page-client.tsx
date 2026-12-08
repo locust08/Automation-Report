@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 
 import { CampaignNameFilterControl } from "@/components/reporting/campaign-name-filter-control";
-import { AdvancedLoadingPanel } from "@/components/reporting/advanced-loading-panel";
+import { AdvancedGenerationProgress, AdvancedLoadingPanel } from "@/components/reporting/advanced-loading-panel";
 import { ReportDownloadButton } from "@/components/reporting/screenshot-mode-toggle";
 import { ReportFiltersBar } from "@/components/reporting/report-filters-bar";
 import { AccountReportContent } from "@/components/reporting/overall-page-client";
@@ -250,6 +250,7 @@ function LegacyAdvancedPageClient({
   const [payload, setPayload] = useState<AdvancedReportPayload | null>(null);
   const [loading, setLoading] = useState(Boolean(initialAccountId));
   const [regenerating, setRegenerating] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [apiDebugRecords, setApiDebugRecords] = useState<ApiDebugRecord[]>([]);
   const [debugModalOpen, setDebugModalOpen] = useState(false);
@@ -323,6 +324,7 @@ function LegacyAdvancedPageClient({
           }
         }
 
+        setGenerating(true);
         const generatedBody = {
           accountId: initialAccountId,
           country: initialCountry ?? "MY",
@@ -352,6 +354,7 @@ function LegacyAdvancedPageClient({
       } finally {
         setLoading(false);
         setRegenerating(false);
+        setGenerating(false);
       }
     },
     [initialAccountId, initialCountry, initialEndDate, initialStartDate, queryString]
@@ -397,13 +400,13 @@ function LegacyAdvancedPageClient({
                 <Button
                   type="button"
                   className="h-11 bg-white text-[#9f0019] hover:bg-white/90"
-                  disabled={regenerating}
+                  disabled={generating}
                   onClick={() => void loadReport({ regenerate: true })}
                 >
                   <RefreshCwIcon className={regenerating ? "animate-spin" : ""} />
                   {regenerating ? "Regenerating" : "Regenerate Report"}
                 </Button>
-                <ReportDownloadButton fileNamePrefix={title} />
+                {generating ? null : <ReportDownloadButton fileNamePrefix={title} />}
               </div>
             </div>
             ) : null}
@@ -418,7 +421,11 @@ function LegacyAdvancedPageClient({
       ) : null}
 
 
-      {loading ? (
+      {generating ? (
+        <AdvancedGenerationProgress title={regenerating ? "Regenerating report" : "Generating report"} />
+      ) : null}
+
+      {loading && !generating ? (
         <AdvancedLoadingPanel title="Loading Advanced Report" message="Preparing market, competitor, keyword, and content planning sections…" />
       ) : null}
 
@@ -431,10 +438,9 @@ function LegacyAdvancedPageClient({
         </div>
       ) : null}
 
-      {payload ? (
+      {payload && !generating ? (
         <AdvancedReportContent
           payload={payload}
-          regenerating={regenerating}
           screenshotMode={screenshotMode}
           campaignNameFilter={campaignNameFilter}
           campaignOptions={headerCampaignOptions}
@@ -678,14 +684,12 @@ function AdvancedSourceStages({
 
 function AdvancedReportContent({
   payload,
-  regenerating,
   screenshotMode,
   campaignNameFilter,
   campaignOptions,
   onCampaignNameFilterChange,
 }: {
   payload: AdvancedReportPayload;
-  regenerating: boolean;
   screenshotMode: boolean;
   campaignNameFilter: CampaignNameFilter | null;
   campaignOptions: string[];
@@ -947,13 +951,6 @@ function AdvancedReportContent({
       data-report-type="advanced"
     >
       <ReportWarnings warnings={payload.warnings} />
-
-      {regenerating ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-[#9f0019]">
-          This regeneration may refresh source data and overwrite the cached report output for this
-          account, country, and reporting period after it completes.
-        </div>
-      ) : null}
 
       {screenshotMode ? (
         <EmbeddedBasicOverallReport
