@@ -19,7 +19,7 @@ import {
 } from "@/lib/reporting/env";
 import { buildPlatformInsights } from "@/lib/reporting/insights";
 import {
-  fetchGoogleAccountName,
+  fetchGoogleAccountNameVerified,
   fetchGoogleAudienceBreakdown,
   fetchGoogleAuctionInsightRows,
   fetchGoogleCampaignRows,
@@ -79,7 +79,11 @@ import {
   TopKeywordRow,
   TopKeywordsPayload,
 } from "@/lib/reporting/types";
-import { isNotionIntegrationError, resolveGoogleAccountsFromNotion } from "@/lib/reporting/notion";
+import {
+  fetchNotionGoogleAccountName,
+  isNotionIntegrationError,
+  resolveGoogleAccountsFromNotion,
+} from "@/lib/reporting/notion";
 import {
   fetchTikTokCampaignReport,
   fetchTikTokInsights,
@@ -473,6 +477,11 @@ export async function getOverallReport(input: OverallInput): Promise<OverallRepo
   const companyName = mappedCompanyName ?? preferredLiveCompanyName ?? fallbackCompanyName;
 
   const warnings: string[] = [...googleManagerContext.messages];
+  if (!mappedCompanyName && !preferredLiveCompanyName) {
+    warnings.push(
+      `Client name not found for ${[...resolvedAccountIds.googleAccountIds, ...resolvedAccountIds.metaAccountIds].join(", ") || "this account"}; showing "${companyName}". Add it to REPORT_COMPANY_NAME_MAP or set the account name.`
+    );
+  }
   const effectiveCampaignScope = resolveEffectiveCampaignScope({
     requestedScope: input.campaignScope,
     metaAccountIds: resolvedAccountIds.metaAccountIds,
@@ -3648,8 +3657,8 @@ async function tryFetchGoogleAccountName(
     return await readThroughMemoryCache(
       googleAccountNameCache,
       cacheKey,
-      () =>
-        fetchGoogleAccountName({
+      async () => {
+        const name = await fetchGoogleAccountNameVerified({
           customerId: googleAccountId,
           apiVersion: credentials.googleAdsApiVersion,
           accessToken: credentials.googleAccessToken,
@@ -3657,14 +3666,30 @@ async function tryFetchGoogleAccountName(
           clientId: credentials.googleClientId,
           clientSecret: credentials.googleClientSecret,
           loginCustomerId,
-        }),
+        });
+        if (!name) {
+          // Throw so an empty result is never cached as a successful lookup.
+          throw new Error("Google Ads account has no descriptive name.");
+        }
+        return name;
+      },
       {
         ttlMs: GOOGLE_FETCH_CACHE_TTL_MS,
         maxEntries: GOOGLE_FETCH_CACHE_MAX_ENTRIES,
       }
     );
-  } catch {
-    return null;
+  } catch (error) {
+    console.error(
+      `[report] Google account name lookup failed for ${googleAccountId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    // Fall back to the client name stored in Notion before giving up.
+    return fetchNotionGoogleAccountName({
+      googleAccountId,
+      notionAccessToken: credentials.notionAccessToken,
+      notionDatabaseId: credentials.notionDatabaseId,
+    });
   }
 }
 

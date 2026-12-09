@@ -286,6 +286,34 @@ export async function resolveGoogleAccountsFromNotion(input: {
   }
 }
 
+/**
+ * Client name stored in Notion for a Google Ads customer ID. Used only as a
+ * fallback when the live Google Ads name is unavailable. Never throws.
+ */
+export async function fetchNotionGoogleAccountName(input: {
+  googleAccountId: string;
+  notionAccessToken: string | null;
+  notionDatabaseId: string | null;
+}): Promise<string | null> {
+  const accountId = normalizeGoogleLookupId(input.googleAccountId);
+  if (!accountId) {
+    return null;
+  }
+
+  try {
+    const config = resolveNotionConfig(
+      { notionAccessToken: input.notionAccessToken, notionDatabaseId: input.notionDatabaseId },
+      { log: false }
+    );
+    const records = await fetchGoogleAdAccountRecords(config);
+    const rawName = records.find((record) => record.accountId === accountId)?.accountName ?? "";
+    // Notion rows are titled like "Google - Client Name"; keep only the client name.
+    return rawName.replace(/^\s*(google|meta|tiktok)(\s+ads)?\s*[-–—:]\s*/i, "").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchGoogleAdAccountRecords(
   config: NotionConfig
 ): Promise<AdAccountRecord[]> {
