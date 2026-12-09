@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { resolveDemandGenWithCache } from "./demand-gen-cache";
 import type { DemandGenPayload } from "./demand-gen";
 
-const payload: DemandGenPayload = { account: { id: "1", name: "Test", currency: "MYR", timezone: "Asia/Kuala_Lumpur" }, startDate: "2026-09-01", endDate: "2026-09-30", campaigns: [], campaignId: null, inMarket: [], affinity: [], unresolved: [], cells: [], unmapped: [], warnings: [], complete: true };
+const payload: DemandGenPayload = { account: { id: "1", name: "Test", currency: "MYR", timezone: "Asia/Kuala_Lumpur" }, startDate: "2026-09-01", endDate: "2026-09-30", campaigns: [], campaignId: null, inMarket: [], affinity: [], unresolved: [], otherAudienceTypes: [], cells: [], unmapped: [], warnings: [], complete: true };
 
 test("reuse complete snapshots, coalesce requests, and isolate returned mutations and scope", async () => {
   let calls = 0;

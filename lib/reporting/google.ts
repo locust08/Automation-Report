@@ -1,5 +1,5 @@
 import { GoogleAdsRestClient, GoogleAdsApiError, normalizeGoogleAdsApiVersion } from "../google-ads/rest-client";
-import { buildDemandAudiences, buildDemandMatrix, readDemandPages, type DemandNativeRow, type DemandGenPayload } from "./demand-gen";
+import { buildDemandAudiences, buildDemandMatrix, rankDemandCampaigns, readDemandPages, type DemandNativeRow, type DemandGenPayload } from "./demand-gen";
 import { emptyCampaignRow, hasReportableCampaignSpend } from "@/lib/reporting/metrics";
 import {
   addSourceToAudienceItems,
@@ -569,12 +569,18 @@ export async function fetchGoogleDemandGen(input: GoogleFetchInput, campaignId: 
   const client = reportingClient(input);
   const query = <T,>(gaql: string) => readDemandPages((pageToken) => client.search<T>(context.customerId, gaql, { loginCustomerId: context.loginCustomerId, pageToken }));
   const campaignRows = await query<{ campaign?: { id?: string; name?: string } }>("SELECT campaign.id, campaign.name FROM campaign WHERE campaign.advertising_channel_type = 'DEMAND_GEN' AND campaign.status != 'REMOVED'");
-  const campaigns = campaignRows.rows.flatMap((row) => row.campaign?.id ? [{ id: row.campaign.id, name: row.campaign.name ?? row.campaign.id }] : []).sort((a, b) => a.name.localeCompare(b.name));
+  const listed = campaignRows.rows.flatMap((row) => row.campaign?.id ? [{ id: row.campaign.id, name: row.campaign.name ?? row.campaign.id }] : []);
+  let delivery: { rows: { campaign?: { id?: string }; metrics?: Record<string, unknown> }[]; complete: boolean; reason: string | null };
+  try {
+    delivery = await query(`SELECT campaign.id, metrics.impressions FROM campaign WHERE campaign.advertising_channel_type = 'DEMAND_GEN' AND campaign.status != 'REMOVED' AND segments.date BETWEEN '${input.startDate}' AND '${input.endDate}'`);
+  } catch (error) { delivery = { rows: [], complete: false, reason: `Campaign delivery unavailable: ${error instanceof Error ? error.message : "Google request failed"}` }; }
+  const campaigns = rankDemandCampaigns(listed, delivery.rows, delivery.complete);
   if (campaignId && (!/^\d+$/.test(campaignId) || !campaigns.some((campaign) => campaign.id === campaignId))) throw new Error("Select a Demand Gen campaign belonging to this Google account.");
   const accountRows = await query<{ customer?: { descriptiveName?: string; currencyCode?: string; timeZone?: string } }>("SELECT customer.descriptive_name, customer.currency_code, customer.time_zone FROM customer LIMIT 1");
   const customer = accountRows.rows[0]?.customer;
-  const payload: DemandGenPayload = { account: { id: context.customerId, name: customer?.descriptiveName ?? context.customerId, currency: customer?.currencyCode ?? "", timezone: customer?.timeZone ?? "" }, startDate: input.startDate, endDate: input.endDate, campaigns, campaignId, inMarket: [], affinity: [], unresolved: [], cells: buildDemandMatrix([]).cells, unmapped: [], warnings: [], complete: campaignRows.complete && accountRows.complete };
+  const payload: DemandGenPayload = { account: { id: context.customerId, name: customer?.descriptiveName ?? context.customerId, currency: customer?.currencyCode ?? "", timezone: customer?.timeZone ?? "" }, startDate: input.startDate, endDate: input.endDate, campaigns, campaignId, inMarket: [], affinity: [], unresolved: [], otherAudienceTypes: null, cells: buildDemandMatrix([]).cells, unmapped: [], warnings: [], complete: campaignRows.complete && accountRows.complete && delivery.complete };
   if (!campaignRows.complete) payload.warnings.push(campaignRows.reason!);
+  if (!delivery.complete) payload.warnings.push(delivery.reason!);
   if (!campaignId) return payload;
   const scope = `campaign.id = ${campaignId} AND segments.date BETWEEN '${input.startDate}' AND '${input.endDate}'`;
   const fields = "metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions";
@@ -593,6 +599,7 @@ export async function fetchGoogleDemandGen(input: GoogleFetchInput, campaignId: 
     if (normalized.excluded) payload.warnings.push(`${normalized.excluded} non-interest criteria excluded; configured components are not measured interest delivery.`);
     if (normalized.unresolved.length) { payload.complete = false; payload.warnings.push("Some interest references could not be classified; see coverage details."); }
     if (!audience.complete) { payload.complete = false; payload.warnings.push(audience.reason!); }
+    else if (!normalized.unresolved.length) payload.otherAudienceTypes = normalized.otherTypes;
   } catch (error) { payload.complete = false; payload.warnings.push(`Audience data unavailable: ${error instanceof Error ? error.message : "Google request failed"}`); }
   try {
     const matrix = await query<DemandNativeRow>(`SELECT campaign.id, segments.ad_format_type, segments.device, ${fields} FROM campaign WHERE ${scope}`);

@@ -24,7 +24,7 @@ The [reporting](reporting.md), [presentation](presentation.md) and dated receipt
 | --- | --- |
 | `/overall`, `/preview`, `/campaign/[campaignType]`, `/auction` | `components/reporting`, `lib/reporting/service.ts`, `lib/reporting/types.ts` |
 | `/advanced` | `lib/reporting/advanced-report.ts`, Advanced report client and cache modules |
-| `/demand-gen` | `lib/reporting/demand-gen.ts` and a 15-minute bounded process cache on master |
+| `/demand-gen` | `lib/reporting/demand-gen.ts` and a 15-minute bounded process cache on master. Campaigns are ordered by period impressions (busiest opens first, zero delivery labelled); unrecognised ad formats form an `Other / unknown` matrix row; empty In-market/Affinity panels state the reason |
 | `/reports/print/monthly/[accountId]` | Server print report used by Vercel PDF generation |
 | `/meta-import` | `lib/meta-import`; normalized CSV rows and history persisted through the storage Worker |
 | `/settings` | Admin-only workflow settings on master |

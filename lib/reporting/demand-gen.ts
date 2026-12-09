@@ -10,15 +10,20 @@ export type DemandNativeRow = {
 export interface DemandAudienceRow { id: string; name: string; metrics: DemandValues }
 export const demandFormats = ["In-feed", "In-stream", "Shorts"] as const;
 export const demandDevices = ["Desktop", "Mobile", "Tablet", "TV"] as const;
+export const otherDemandFormat = "Other / unknown";
 export interface DemandCell { format: string; device: string; metrics: DemandValues }
+// impressions is null when period delivery could not be read.
+export interface DemandCampaign { id: string; name: string; impressions: number | null }
 export interface DemandGenPayload {
   account: { id: string; name: string; currency: string; timezone: string };
   startDate: string; endDate: string;
-  campaigns: { id: string; name: string }[];
+  campaigns: DemandCampaign[];
   campaignId: string | null;
   inMarket: DemandAudienceRow[]; affinity: DemandAudienceRow[];
   cells: DemandCell[]; unmapped: DemandCell[];
   unresolved: DemandAudienceRow[];
+  // Non-interest criterion types seen in audience delivery; null when audience coverage is unknown.
+  otherAudienceTypes: string[] | null;
   warnings: string[];
   complete: boolean;
 }
@@ -40,12 +45,13 @@ export function buildDemandMatrix(rows: DemandNativeRow[]) {
   const devices: Record<string, string> = { DESKTOP: "Desktop", MOBILE: "Mobile", TABLET: "Tablet", CONNECTED_TV: "TV" };
   const groups = new Map<string, DemandNativeRow[]>();
   for (const row of rows) {
-    const format = formats[row.segments?.adFormatType ?? ""] ?? row.segments?.adFormatType ?? "UNKNOWN";
+    const format = formats[row.segments?.adFormatType ?? ""] ?? otherDemandFormat;
     const device = devices[row.segments?.device ?? ""] ?? row.segments?.device ?? "UNKNOWN";
     const key = `${format}|${device}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
-  const cells = demandFormats.flatMap((format) => demandDevices.map((device) => ({ format, device, metrics: aggregateDemandMetrics(groups.get(`${format}|${device}`) ?? []) })));
+  const rowFormats = [...demandFormats, ...([...groups.keys()].some((key) => key.startsWith(`${otherDemandFormat}|`)) ? [otherDemandFormat] : [])];
+  const cells = rowFormats.flatMap((format) => demandDevices.map((device) => ({ format, device, metrics: aggregateDemandMetrics(groups.get(`${format}|${device}`) ?? []) })));
   const unmapped = [...groups].filter(([key]) => !cells.some((cell) => key === `${cell.format}|${cell.device}`)).map(([key, data]) => ({ format: key.split("|")[0], device: key.split("|")[1], metrics: aggregateDemandMetrics(data) }));
   return { cells, unmapped };
 }
@@ -53,8 +59,9 @@ export function buildDemandMatrix(rows: DemandNativeRow[]) {
 export function buildDemandAudiences(rows: DemandNativeRow[], taxonomy: Map<string, { name: string; type: string }>) {
   const groups = new Map<string, DemandNativeRow[]>();
   let excluded = 0;
+  const otherTypes = new Set<string>();
   for (const row of rows) {
-    if (row.adGroupCriterion?.type !== "USER_INTEREST") { excluded++; continue; }
+    if (row.adGroupCriterion?.type !== "USER_INTEREST") { excluded++; otherTypes.add(row.adGroupCriterion?.type ?? "UNKNOWN"); continue; }
     const ref = row.adGroupCriterion.userInterest?.userInterestCategory ?? "UNKNOWN";
     groups.set(ref, [...(groups.get(ref) ?? []), row]);
   }
@@ -64,7 +71,26 @@ export function buildDemandAudiences(rows: DemandNativeRow[], taxonomy: Map<stri
     const target = category?.type === "IN_MARKET" ? inMarket : category?.type === "AFFINITY" ? affinity : unresolved;
     target.push({ id, name: category?.name ?? id, metrics: aggregateDemandMetrics(data) });
   }
-  return { inMarket, affinity, unresolved, excluded };
+  return { inMarket, affinity, unresolved, excluded, otherTypes: [...otherTypes].sort() };
+}
+
+// Busiest campaign first, so the page does not open on one that never ran in the period.
+export function rankDemandCampaigns(campaigns: { id: string; name: string }[], delivery: { campaign?: { id?: string }; metrics?: Record<string, unknown> }[], complete: boolean): DemandCampaign[] {
+  const impressions = new Map<string, number>();
+  for (const row of delivery) {
+    const id = row.campaign?.id, value = Number(row.metrics?.impressions);
+    if (id && Number.isFinite(value)) impressions.set(id, (impressions.get(id) ?? 0) + value);
+  }
+  return campaigns
+    .map(({ id, name }) => ({ id, name, impressions: impressions.get(id) ?? (complete ? 0 : null) }))
+    .sort((a, b) => (b.impressions ?? 0) - (a.impressions ?? 0) || a.name.localeCompare(b.name));
+}
+
+export function emptyAudienceReason(title: string, impressions: number | null | undefined, otherTypes: string[] | null) {
+  if (otherTypes === null) return `${title} data is unavailable. See the warning above.`;
+  if (impressions === 0) return "This campaign had no delivery in the selected period.";
+  const sources = otherTypes.map((type) => type === "USER_LIST" ? "your data lists" : type.toLowerCase().replaceAll("_", " ")).join(", ");
+  return `Google reported no ${title} targeting for this campaign in this period.${sources ? ` Its audience delivery came from ${sources}.` : ""}`;
 }
 
 // Keep repeated observations: identical rows can represent distinct criteria/pages.
