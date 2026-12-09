@@ -2,7 +2,7 @@ import {Google} from '../src/google';
 import {planSchema} from '../src/contracts';
 import {writeFile,mkdir} from 'node:fs/promises';
 // Local read-only diagnostic. This does not create an authorized M04 workflow or acceptance receipt.
-const credentials={GOOGLE_ADS_CLIENT_ID:process.env.GOOGLE_OAUTH_CLIENT_ID!,GOOGLE_ADS_CLIENT_SECRET:process.env.GOOGLE_OAUTH_CLIENT_SECRET!,GOOGLE_ADS_REFRESH_TOKEN:process.env.GOOGLE_OAUTH_REFRESH_TOKEN!,GOOGLE_ADS_DEVELOPER_TOKEN:process.env.GOOGLE_ADS_DEVELOPER_TOKEN};
+const credentials={GOOGLE_ADS_CLIENT_ID:process.env.GOOGLE_OAUTH_CLIENT_ID!,GOOGLE_ADS_CLIENT_SECRET:process.env.GOOGLE_OAUTH_CLIENT_SECRET!,GOOGLE_ADS_REFRESH_TOKEN:process.env.GOOGLE_OAUTH_REFRESH_TOKEN!};
 if(!credentials.GOOGLE_ADS_CLIENT_ID||!credentials.GOOGLE_ADS_CLIENT_SECRET||!credentials.GOOGLE_ADS_REFRESH_TOKEN)throw new Error('Existing Google credentials unavailable.');
 const scope={subject:'local-read-only-diagnostic',grantRevision:0,accountPageId:'2de4fcc4-f701-808d-b48b-c507d8641ce3',clientId:'00000000-0000-4000-8000-000000000000',platform:'Google' as const,platformAccountId:'2315114913',connectionRevision:'diagnostic',providerRevision:'diagnostic',googleLoginCustomerId:'4114685827'};
 try{

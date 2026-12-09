@@ -16,7 +16,7 @@ async function sameScope(w: Workflow, s: Scope, backendRevision:string) {
 export async function execute(env: Environment, scope: Scope, tool: string, input: Record<string, any>, requestHash: string,
   deps: Dependencies = defaults): Promise<Result> {
   const check=()=>deps.authorize(env,scope,tool==='campaign_action_prepare'?`${tool}_${input.action}`:tool);
-  const backendRevision=await digest([env.GOOGLE_ADS_CONNECTION_REVISION,env.GOOGLE_ADS_CLIENT_ID,env.GOOGLE_ADS_CLIENT_SECRET,env.GOOGLE_ADS_REFRESH_TOKEN,env.GOOGLE_ADS_DEVELOPER_TOKEN]);
+  const backendRevision=await digest([env.GOOGLE_ADS_CONNECTION_REVISION,env.GOOGLE_ADS_CLIENT_ID,env.GOOGLE_ADS_CLIENT_SECRET,env.GOOGLE_ADS_REFRESH_TOKEN]);
   if (input.service_id !== scope.accountPageId) throw new Error('access_denied');
   await check();
   const store = new Store(env.DB), google = deps.provider(env, scope);
@@ -148,7 +148,7 @@ export async function processReservedCreation(env:Environment,operationId:string
   if(operation.status!=='reserved')return;
   try{
     await deps.authorize(env,scope,'campaign_gate1_create');
-    const backendRevision=await digest([env.GOOGLE_ADS_CONNECTION_REVISION,env.GOOGLE_ADS_CLIENT_ID,env.GOOGLE_ADS_CLIENT_SECRET,env.GOOGLE_ADS_REFRESH_TOKEN,env.GOOGLE_ADS_DEVELOPER_TOKEN]);
+    const backendRevision=await digest([env.GOOGLE_ADS_CONNECTION_REVISION,env.GOOGLE_ADS_CLIENT_ID,env.GOOGLE_ADS_CLIENT_SECRET,env.GOOGLE_ADS_REFRESH_TOKEN]);
     await sameScope(w,scope,backendRevision);
     await google.validate(plan,w.id);
     await deps.authorize(env,scope,'campaign_gate1_create');

@@ -4,7 +4,6 @@ export interface GoogleCredentials {
   GOOGLE_ADS_CLIENT_ID: string;
   GOOGLE_ADS_CLIENT_SECRET: string;
   GOOGLE_ADS_REFRESH_TOKEN: string;
-  GOOGLE_ADS_DEVELOPER_TOKEN?: string;
   GOOGLE_ADS_CONNECTION_REVISION?: string;
 }
 type Json = Record<string, any>;
@@ -89,7 +88,6 @@ export class Google {
       const response = await this.fetcher(`https://googleads.googleapis.com/v25/customers/${this.scope.platformAccountId}/${method}`, {
         method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000),
         headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
-          ...(this.env.GOOGLE_ADS_DEVELOPER_TOKEN ? {'developer-token': this.env.GOOGLE_ADS_DEVELOPER_TOKEN} : {}),
           ...(this.scope.googleLoginCustomerId ? {'login-customer-id': this.scope.googleLoginCustomerId} : {})},
         body: JSON.stringify(body),
       });
