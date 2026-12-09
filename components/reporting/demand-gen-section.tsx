@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { BarChart3Icon, UsersIcon, LayoutGridIcon } from "lucide-react";
 import { useReportSectionQuery } from "./use-report-data";
 import { filterRowsByCampaignName, type CampaignNameFilter } from "@/lib/reporting/campaign-name-filter";
-import { demandMetrics, demandDevices, demandFormats, type DemandMetric, type DemandAudienceRow, type DemandGenPayload, type DemandCell } from "@/lib/reporting/demand-gen";
+import { demandMetrics, demandDevices, emptyAudienceReason, type DemandMetric, type DemandAudienceRow, type DemandGenPayload, type DemandCell } from "@/lib/reporting/demand-gen";
 
 const labels: Record<DemandMetric, string> = { impressions: "Impressions", clicks: "Clicks", spend: "Spend", conversions: "Conversions", ctr: "CTR (%)", cpc: "CPC", cpm: "CPM" };
 const valueLabel = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -36,7 +36,7 @@ function DemandGenScope({ queryString, campaignNameFilter }: { queryString: stri
       <div className="flex flex-wrap gap-3">
         <div className="flex min-w-0 w-full flex-col gap-2 text-sm sm:w-auto sm:flex-row sm:items-center"><span id="demand-campaign-label">Campaign</span><Select value={campaignId ?? ""} onValueChange={setSelection} disabled={!campaigns.length}>
           <SelectTrigger aria-labelledby="demand-campaign-label" className="w-full min-w-0 bg-white sm:w-[420px]"><SelectValue placeholder="No matching Demand Gen campaigns" /></SelectTrigger>
-          <SelectContent>{campaigns.map((campaign) => <SelectItem key={campaign.id} value={campaign.id}>{campaign.name}</SelectItem>)}</SelectContent>
+          <SelectContent>{campaigns.map((campaign) => <SelectItem key={campaign.id} value={campaign.id}>{campaign.name}{campaign.impressions === 0 ? " (no delivery)" : ""}</SelectItem>)}</SelectContent>
         </Select></div>
         <div className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center"><span id="demand-metric-label">Metric</span><Select value={metric} onValueChange={(value) => setMetric(value as DemandMetric)}><SelectTrigger aria-labelledby="demand-metric-label" className="w-[160px] bg-white"><SelectValue /></SelectTrigger><SelectContent>{demandMetrics.map((key) => <SelectItem key={key} value={key}>{labels[key]}</SelectItem>)}</SelectContent></Select></div>
       </div>
@@ -48,15 +48,15 @@ function DemandGenScope({ queryString, campaignNameFilter }: { queryString: stri
       {data && !data.complete ? <Button variant="outline" className={action} onClick={report.retry}>Retry incomplete data</Button> : null}
     </Card>
     {data ? <div key={campaignId} className="space-y-4">
-      <AudiencePanel title="In-market" rows={data.inMarket} metric={metric} />
-      <AudiencePanel title="Affinity" rows={data.affinity} metric={metric} />
+      <AudiencePanel title="In-market" rows={data.inMarket} metric={metric} emptyReason={emptyAudienceReason("In-market", data.campaigns.find((campaign) => campaign.id === data.campaignId)?.impressions, data.otherAudienceTypes)} />
+      <AudiencePanel title="Affinity" rows={data.affinity} metric={metric} emptyReason={emptyAudienceReason("Affinity", data.campaigns.find((campaign) => campaign.id === data.campaignId)?.impressions, data.otherAudienceTypes)} />
       <MatrixPanel cells={data.cells} unmapped={data.unmapped} metric={metric} />
 
     </div> : null}
   </section>;
 }
 
-function AudiencePanel({ title, rows, metric }: { title: string; rows: DemandAudienceRow[]; metric: DemandMetric }) {
+function AudiencePanel({ title, rows, metric, emptyReason }: { title: string; rows: DemandAudienceRow[]; metric: DemandMetric; emptyReason: string }) {
   const [chart, setChart] = useState(false);
   const [sort, setSort] = useState<"name" | "value">("value");
   const [ascending, setAscending] = useState(false);
@@ -75,7 +75,7 @@ function AudiencePanel({ title, rows, metric }: { title: string; rows: DemandAud
   return <section><Card className={panel}>
     <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e10600] text-white"><UsersIcon className="size-4" /></span><h3 className="text-xl font-semibold sm:text-2xl">{title}</h3></div><Button variant="outline" className={action} aria-pressed={chart} onClick={() => setChart(!chart)}>{chart ? "Show table" : "Ranked chart"}</Button></div>
     <p className="text-xs text-[#777]">Measured interest observations may overlap. Missing categories are unavailable.</p>
-    {!rows.length ? <p>No measured {title} interest observations available.</p> : chart ? <div className="space-y-3">{[...rows].sort((a, b) => (b.metrics[metric] ?? -1) - (a.metrics[metric] ?? -1)).map((row) => <div key={row.id}><div className="flex justify-between gap-4 text-sm"><span>{row.name}</span><span>{valueLabel(row.metrics[metric])}</span></div><div className="mt-1 h-3 rounded bg-gray-100"><div className="h-3 rounded bg-[#e10600]" style={{ width: `${(row.metrics[metric] ?? 0) / max * 100}%` }} /></div></div>)}</div> : <>
+    {!rows.length ? <p>{emptyReason}</p> : chart ? <div className="space-y-3">{[...rows].sort((a, b) => (b.metrics[metric] ?? -1) - (a.metrics[metric] ?? -1)).map((row) => <div key={row.id}><div className="flex justify-between gap-4 text-sm"><span>{row.name}</span><span>{valueLabel(row.metrics[metric])}</span></div><div className="mt-1 h-3 rounded bg-gray-100"><div className="h-3 rounded bg-[#e10600]" style={{ width: `${(row.metrics[metric] ?? 0) / max * 100}%` }} /></div></div>)}</div> : <>
       <div className="overflow-x-auto rounded-xl border border-[#dedede]"><table className="w-full min-w-[500px] text-left text-sm"><thead className="bg-[#fff1f2] text-[#9f0019]"><tr className="border-b"><th className="px-4 py-3"><Button variant="ghost" className="px-0 hover:bg-transparent text-[#9f0019]" onClick={() => changeSort("name")}>Audience {sort === "name" ? ascending ? "↑" : "↓" : ""}</Button></th><th className="px-4 text-right"><Button variant="ghost" className="px-0 hover:bg-transparent text-[#9f0019]" onClick={() => changeSort("value")}>{labels[metric]} {sort === "value" ? ascending ? "↑" : "↓" : ""}</Button></th></tr></thead><tbody>{visible.map((row) => <tr key={row.id} className="border-b"><td className="px-4 py-4">{row.name}</td><td className="px-4 py-4 text-right font-medium tabular-nums">{valueLabel(row.metrics[metric])}</td></tr>)}</tbody></table></div>
       <div className="flex items-center justify-end gap-3 text-sm"><Button variant="outline" className={action} disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button><span>Page {currentPage + 1} of {pages}</span><Button variant="outline" className={action} disabled={currentPage + 1 === pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div>
     </>}
@@ -86,9 +86,10 @@ function MatrixPanel({ cells, unmapped, metric }: { cells: DemandCell[]; unmappe
   const [chart, setChart] = useState(false);
   const max = Math.max(1, ...cells.map((cell) => cell.metrics[metric] ?? 0));
   const colors = ["#e10600", "#9f0019", "#db7787", "#555555"];
+  const formats = [...new Set(cells.map((cell) => cell.format))];
   return <section><Card className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e10600] text-white"><LayoutGridIcon className="size-4" /></span><h3 className="text-xl font-semibold sm:text-2xl">Ad format × Device</h3></div><Button variant="outline" className={action} aria-pressed={chart} onClick={() => setChart(!chart)}>{chart ? "Show matrix" : "Grouped chart"}</Button></div>
     <p className="text-xs text-[#777]">Unavailable intersections are shown as —. {unmapped.length ? `${unmapped.length} unknown format/device groups are outside this matrix.` : ""}</p>
-    {chart ? <div className="space-y-6">{demandFormats.map((format) => <div key={format}><h4 className="mb-2 font-medium">{format}</h4>{demandDevices.map((device, index) => { const value = cells.find((cell) => cell.format === format && cell.device === device)?.metrics[metric]; return <div key={device} className="my-2 grid grid-cols-[65px_1fr_70px] items-center gap-2 text-xs"><span>{device}</span><div className="h-4 rounded bg-gray-100"><div className="h-4 rounded" style={{ width: `${(value ?? 0) / max * 100}%`, backgroundColor: colors[index] }} /></div><span className="px-4 text-right">{valueLabel(value)}</span></div>; })}</div>)}</div> : <div className="overflow-x-auto rounded-xl border border-[#dedede]"><table className="w-full min-w-[550px] text-sm"><thead className="bg-[#fff1f2] text-[#9f0019]"><tr><th className="px-4 py-3 text-left">{labels[metric]}</th>{demandDevices.map((device) => <th key={device} className="px-4 text-right">{device}</th>)}</tr></thead><tbody>{demandFormats.map((format) => <tr key={format} className="border-t"><th className="px-4 py-4 text-left">{format}</th>{demandDevices.map((device) => <td key={device} className="px-4 py-4 text-right font-medium tabular-nums">{valueLabel(cells.find((cell) => cell.format === format && cell.device === device)?.metrics[metric])}</td>)}</tr>)}</tbody></table></div>}
+    {chart ? <div className="space-y-6">{formats.map((format) => <div key={format}><h4 className="mb-2 font-medium">{format}</h4>{demandDevices.map((device, index) => { const value = cells.find((cell) => cell.format === format && cell.device === device)?.metrics[metric]; return <div key={device} className="my-2 grid grid-cols-[65px_1fr_70px] items-center gap-2 text-xs"><span>{device}</span><div className="h-4 rounded bg-gray-100"><div className="h-4 rounded" style={{ width: `${(value ?? 0) / max * 100}%`, backgroundColor: colors[index] }} /></div><span className="px-4 text-right">{valueLabel(value)}</span></div>; })}</div>)}</div> : <div className="overflow-x-auto rounded-xl border border-[#dedede]"><table className="w-full min-w-[550px] text-sm"><thead className="bg-[#fff1f2] text-[#9f0019]"><tr><th className="px-4 py-3 text-left">{labels[metric]}</th>{demandDevices.map((device) => <th key={device} className="px-4 text-right">{device}</th>)}</tr></thead><tbody>{formats.map((format) => <tr key={format} className="border-t"><th className="px-4 py-4 text-left">{format}</th>{demandDevices.map((device) => <td key={device} className="px-4 py-4 text-right font-medium tabular-nums">{valueLabel(cells.find((cell) => cell.format === format && cell.device === device)?.metrics[metric])}</td>)}</tr>)}</tbody></table></div>}
     {unmapped.length ? <details><summary className="cursor-pointer text-sm">Unknown format/device references</summary>{unmapped.map((cell) => <p key={`${cell.format}:${cell.device}`} className="py-1 text-xs">{cell.format} × {cell.device}: {valueLabel(cell.metrics[metric])}</p>)}</details> : null}
   </Card></section>;
 }
