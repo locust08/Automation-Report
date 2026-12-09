@@ -557,6 +557,27 @@ export async function fetchGoogleAccountName(input: GoogleAccountNameInput): Pro
   } catch (error) { throw wrapGoogleAdsRequestError(error); }
 }
 
+/**
+ * Like fetchGoogleAccountName, but first resolves a working manager route the
+ * same way the data queries do, instead of trusting a guessed login customer.
+ */
+export async function fetchGoogleAccountNameVerified(
+  input: GoogleAccountNameInput & { accessPath?: string | null }
+): Promise<string | null> {
+  const context = await resolveVerifiedGoogleAdsContext({
+    customerId: input.customerId,
+    apiVersion: input.apiVersion,
+    accessToken: input.accessToken,
+    refreshToken: input.refreshToken,
+    clientId: input.clientId,
+    clientSecret: input.clientSecret,
+    loginCustomerId: input.loginCustomerId,
+    accessPath: input.accessPath ?? null,
+    fallbackLoginCustomerId: input.loginCustomerId,
+  });
+  return fetchGoogleAccountName({ ...input, customerId: context.customerId, loginCustomerId: context.loginCustomerId });
+}
+
 function reportingClient(input: Pick<GoogleFetchInput, "apiVersion" | "clientId" | "clientSecret" | "refreshToken">) {
   return new GoogleAdsRestClient({ ...input, project: {
     id: process.env.GOOGLE_ADS_CLOUD_PROJECT_ID, number: process.env.GOOGLE_ADS_CLOUD_PROJECT_NUMBER,
